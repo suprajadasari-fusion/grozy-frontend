@@ -1,11 +1,11 @@
 import { createCookieSessionStorage, redirect } from "react-router";
 import { mockApi, type User } from "../api/mock";
 
-const sessionSecret = process.env.SESSION_SECRET || "grocy-secret-key-12345";
+const sessionSecret = process.env.SESSION_SECRET || "grozy-secret-key-12345";
 
 export const sessionStorage = createCookieSessionStorage({
   cookie: {
-    name: "grocy_session",
+    name: "grozy_session",
     secure: process.env.NODE_ENV === "production",
     secrets: [sessionSecret],
     sameSite: "lax",

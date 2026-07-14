@@ -2,7 +2,7 @@ import { useLoaderData, useFetcher } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Route } from "./+types/dashboard.admin";
 import { requireAdmin } from "../utils/session.server";
-import { mockApi } from "../api/mock";
+import { mockApi, getCategoryImage } from "../api/mock";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -11,7 +11,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from ".
 import { 
   Users, 
   Layers, 
-  DollarSign, 
+  IndianRupee, 
   TrendingUp, 
   Clock,
   CheckCircle,
@@ -23,7 +23,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request);
   const metrics = await mockApi.getAdminMetrics();
   const vendors = await mockApi.getVendors();
-  return { metrics, vendors };
+  const products = await mockApi.getAllActiveProducts();
+  return { metrics, vendors, products };
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -65,14 +66,21 @@ export default function AdminOverview() {
     initialData: initialData.vendors,
   });
 
+  // 3. TanStack Query for active products
+  const { data: allProducts } = useQuery({
+    queryKey: ["adminActiveProducts"],
+    queryFn: () => mockApi.getAllActiveProducts(),
+    initialData: initialData.products,
+  });
+
   // Filter for pending vendors requiring action
   const pendingVendors = vendors.filter(v => v.status === "Pending");
 
   // Format currency helper
   const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat("en-US", {
+    return new Intl.NumberFormat("en-IN", {
       style: "currency",
-      currency: "USD",
+      currency: "INR",
     }).format(val);
   };
 
@@ -115,7 +123,7 @@ export default function AdminOverview() {
               Platform Revenue (10%)
             </span>
             <div className="p-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-xl">
-              <DollarSign className="w-5 h-5" />
+              <IndianRupee className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-4">
@@ -172,7 +180,7 @@ export default function AdminOverview() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Platform Revenue Trend</CardTitle>
-            <CardDescription>Estimated monthly commission margins (USD)</CardDescription>
+            <CardDescription>Estimated monthly commission margins (INR)</CardDescription>
           </CardHeader>
           <CardContent className="h-60 flex items-end">
             <AreaChart data={metrics.platformChart} dataKey="revenue" />
@@ -248,6 +256,46 @@ export default function AdminOverview() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Top Marketplace Products */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Marketplace Catalog Preview</CardTitle>
+          <CardDescription>Live active products across all vendors</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+            {allProducts.slice(0, 6).map((product) => (
+              <div
+                key={product.id}
+                className="group relative bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/60 rounded-2xl overflow-hidden hover:shadow-lg hover:border-slate-200 dark:hover:border-slate-700 transition-all duration-300"
+              >
+                <div className="w-full h-24 overflow-hidden">
+                  <img
+                    src={product.image || getCategoryImage(product.category)}
+                    alt={product.name}
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                    loading="lazy"
+                  />
+                </div>
+                <div className="p-2.5">
+                  <h4 className="text-[11px] font-bold text-slate-800 dark:text-white truncate">
+                    {product.name}
+                  </h4>
+                  <div className="flex items-center justify-between mt-1">
+                    <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">
+                      ₹{product.price}
+                    </span>
+                    <span className="text-[9px] font-semibold text-slate-400 bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded">
+                      {product.category}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

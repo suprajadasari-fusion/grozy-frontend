@@ -2,28 +2,30 @@ import { useLoaderData } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { Route } from "./+types/dashboard.vendor";
 import { requireVendor } from "../utils/session.server";
-import { mockApi } from "../api/mock";
+import { mockApi, getCategoryImage } from "../api/mock";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { AreaChart, DonutChart } from "../components/charts";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../components/ui/table";
 import { 
   ShoppingBag, 
-  DollarSign, 
+  IndianRupee, 
   Package, 
   Clock,
-  ArrowUpRight
+  ArrowUpRight,
+  Star
 } from "lucide-react";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const vendor = await requireVendor(request);
   const metrics = await mockApi.getVendorMetrics(vendor.vendorId);
   const orders = await mockApi.getOrders(vendor.vendorId);
-  return { metrics, orders, vendor };
+  const products = await mockApi.getProducts(vendor.vendorId);
+  return { metrics, orders, products, vendor };
 }
 
 export default function VendorOverview() {
-  const { metrics: initialMetrics, orders: initialOrders, vendor } = useLoaderData<typeof loader>();
+  const { metrics: initialMetrics, orders: initialOrders, products: initialProducts, vendor } = useLoaderData<typeof loader>();
 
   // 1. TanStack Query for vendor metrics
   const { data: metrics } = useQuery({
@@ -40,10 +42,17 @@ export default function VendorOverview() {
     initialData: initialOrders,
   });
 
+  // 3. TanStack Query for vendor products (for top products widget)
+  const { data: vendorProducts } = useQuery({
+    queryKey: ["vendorProducts", vendor.vendorId],
+    queryFn: () => mockApi.getProducts(vendor.vendorId),
+    initialData: initialProducts,
+  });
+
   const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat("en-US", {
+    return new Intl.NumberFormat("en-IN", {
       style: "currency",
-      currency: "USD",
+      currency: "INR",
     }).format(val);
   };
 
@@ -97,7 +106,7 @@ export default function VendorOverview() {
               Gross Store Sales
             </span>
             <div className="p-2 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded-xl">
-              <DollarSign className="w-5 h-5" />
+              <IndianRupee className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-4">
@@ -174,7 +183,7 @@ export default function VendorOverview() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Sales Revenue Performance</CardTitle>
-            <CardDescription>Estimated revenue margins (USD) by month</CardDescription>
+            <CardDescription>Estimated revenue margins (INR) by month</CardDescription>
           </CardHeader>
           <CardContent className="h-60 flex items-end">
             <AreaChart data={metrics.salesChart} dataKey="sales" color="#10b981" fillColor="url(#sales-gradient)" />
@@ -201,6 +210,46 @@ export default function VendorOverview() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Top Products with Images */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Top Products</CardTitle>
+          <CardDescription>Your active product catalog with live images</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+            {vendorProducts.filter(p => p.status === 'active').slice(0, 4).map((product) => (
+              <div
+                key={product.id}
+                className="group relative bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/60 rounded-2xl overflow-hidden hover:shadow-lg hover:border-slate-200 dark:hover:border-slate-700 transition-all duration-300"
+              >
+                <div className="w-full h-28 overflow-hidden">
+                  <img
+                    src={product.image || getCategoryImage(product.category)}
+                    alt={product.name}
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                    loading="lazy"
+                  />
+                </div>
+                <div className="p-3">
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                    {product.name}
+                  </h4>
+                  <div className="flex items-center justify-between mt-1.5">
+                    <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                      ₹{product.price}
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      {product.stock} in stock
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Recent Orders table */}
       <Card>

@@ -2,7 +2,7 @@ import { createCookie } from "react-router";
 
 export type Theme = "light" | "dark";
 
-export const themeCookie = createCookie("grocy_theme", {
+export const themeCookie = createCookie("grozy_theme", {
   path: "/",
   sameSite: "lax",
   secure: process.env.NODE_ENV === "production",

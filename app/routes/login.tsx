@@ -15,7 +15,7 @@ const loginSchema = z.object({
 
 export function meta() {
   return [
-    { title: "Login | Grocy Admin Portal" },
+    { title: "Login | Grozy Admin Portal" },
     { name: "description", content: "Access your vendor or super admin dashboard" },
   ];
 }
@@ -91,7 +91,7 @@ export default function Login() {
           <div className="w-10 h-10 bg-white text-indigo-600 rounded-xl flex items-center justify-center font-black text-xl shadow-md">
             G
           </div>
-          <span className="text-xl font-bold tracking-tight">grocy</span>
+          <span className="text-xl font-bold tracking-tight">grozy</span>
           <span className="text-xs px-2 py-0.5 bg-white/10 text-white/80 font-semibold rounded-full">v2.0</span>
         </div>
 
@@ -115,7 +115,7 @@ export default function Login() {
         </div>
 
         <div className="text-indigo-200 text-xs relative z-10 flex justify-between">
-          <span>&copy; 2026 Grocy Inc.</span>
+          <span>&copy; 2026 Grozy Inc.</span>
           <span>All rights reserved.</span>
         </div>
       </div>
@@ -128,7 +128,7 @@ export default function Login() {
             <div className="w-8 h-8 bg-indigo-600 text-white rounded-lg flex items-center justify-center font-black text-md">
               G
             </div>
-            <span className="text-lg font-bold tracking-tight text-slate-800 dark:text-white">grocy</span>
+            <span className="text-lg font-bold tracking-tight text-slate-800 dark:text-white">grozy</span>
           </div>
 
           <div className="mb-8">
@@ -156,7 +156,7 @@ export default function Login() {
               label="Email Address"
               type="email"
               name="email"
-              placeholder="e.g. admin@grocy.com"
+              placeholder="e.g. admin@grozy.com"
               required
               value={emailVal}
               onChange={(e) => setEmailVal(e.target.value)}
@@ -200,19 +200,19 @@ export default function Login() {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => fillCredentials("admin@grocy.com")}
+                onClick={() => fillCredentials("admin@grozy.com")}
                 className="px-3 py-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 rounded-lg hover:border-indigo-500/50 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors flex flex-col items-center text-center cursor-pointer"
               >
                 <span className="text-indigo-600 dark:text-indigo-400 font-black">Super Admin</span>
-                <span className="text-[10px] text-slate-400 mt-0.5">admin@grocy.com</span>
+                <span className="text-[10px] text-slate-400 mt-0.5">admin@grozy.com</span>
               </button>
               <button
                 type="button"
-                onClick={() => fillCredentials("vendor@grocy.com")}
+                onClick={() => fillCredentials("vendor@grozy.com")}
                 className="px-3 py-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 rounded-lg hover:border-indigo-500/50 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors flex flex-col items-center text-center cursor-pointer"
               >
                 <span className="text-emerald-600 dark:text-emerald-400 font-black">Vendor Portal</span>
-                <span className="text-[10px] text-slate-400 mt-0.5">vendor@grocy.com</span>
+                <span className="text-[10px] text-slate-400 mt-0.5">vendor@grozy.com</span>
               </button>
             </div>
           </div>

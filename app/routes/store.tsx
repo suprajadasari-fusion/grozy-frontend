@@ -1,7 +1,7 @@
 import { useLoaderData, useFetcher, Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { Route } from "./+types/store";
-import { mockApi, type Product } from "../api/mock";
+import { mockApi, type Product, getCategoryImage } from "../api/mock";
 import { useState, useEffect, useMemo } from "react";
 import { Input } from "../components/ui/input";
 import { Button } from "../components/ui/button";
@@ -25,14 +25,16 @@ import {
 
 export function meta() {
   return [
-    { title: "grocy | Instant Grocery Delivery (10 Min)" },
+    { title: "grozy | Instant Grocery Delivery (10 Min)" },
     { name: "description", content: "Fresh groceries delivered to your doorstep in minutes. Experience Zepto & Swiggy speed!" },
   ];
 }
 
 export async function loader() {
   const products = await mockApi.getAllActiveProducts();
-  return { products };
+  const banners = await mockApi.getBanners();
+  const coupons = await mockApi.getCoupons();
+  return { products, banners, coupons };
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -40,6 +42,7 @@ export async function action({ request }: Route.ActionArgs) {
   const customerName = formData.get("name")?.toString() || "Guest Customer";
   const customerEmail = formData.get("email")?.toString() || "guest@example.com";
   const cartJson = formData.get("cart")?.toString();
+  const couponCode = formData.get("couponCode")?.toString();
 
   if (!cartJson) {
     return { error: "Cart is empty" };
@@ -47,7 +50,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   try {
     const cartItems = JSON.parse(cartJson) as { productId: string; quantity: number }[];
-    const createdOrders = await mockApi.createCustomerOrder(customerName, customerEmail, cartItems);
+    const createdOrders = await mockApi.createCustomerOrder(customerName, customerEmail, cartItems, couponCode);
     return { success: true, orders: createdOrders };
   } catch (error: any) {
     return { error: error.message || "Failed to place order" };
@@ -65,8 +68,39 @@ export default function Storefront() {
     initialData: initialData.products,
   });
 
+  const { data: banners } = useQuery({
+    queryKey: ["storefrontBanners"],
+    queryFn: () => mockApi.getBanners(),
+    initialData: initialData.banners,
+  });
+
+  const { data: coupons } = useQuery({
+    queryKey: ["storefrontCoupons"],
+    queryFn: () => mockApi.getCoupons(),
+    initialData: initialData.coupons,
+  });
+
   // Client State
   const [cart, setCart] = useState<Record<string, number>>({});
+
+  const cartTotalItems = useMemo(() => {
+    return Object.values(cart).reduce((sum, q) => sum + q, 0);
+  }, [cart]);
+
+  const cartSubtotal = useMemo(() => {
+    return Object.entries(cart).reduce((sum, [id, qty]) => {
+      const p = products.find(prod => prod.id === id);
+      return sum + (p ? p.price * qty : 0);
+    }, 0);
+  }, [cart, products]);
+
+  const cartItemsArray = useMemo(() => {
+    return Object.entries(cart).map(([productId, quantity]) => ({
+      productId,
+      quantity,
+    }));
+  }, [cart]);
+
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -78,21 +112,22 @@ export default function Storefront() {
   const [custName, setCustName] = useState("");
   const [custEmail, setCustEmail] = useState("");
 
-  // Banners
-  const banners = [
-    { id: 1, title: "FREE DELIVERY on your first 3 orders!", desc: "Use code GROCYNEW | Valid on orders above $10", color: "from-orange-500 to-amber-500", discount: "100% OFF" },
-    { id: 2, title: "Fresh Vegetables straight from Farm", desc: "Up to 40% OFF | Handpicked organic vegetables", color: "from-emerald-500 to-teal-500", discount: "40% OFF" },
-    { id: 3, title: "Instant Delivery in 10 Minutes!", desc: "Powered by Zepto-like super-fast merchant network", color: "from-purple-600 to-indigo-500", discount: "10 MINS" }
-  ];
+  // Coupon state
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<any | null>(null);
+  const [couponError, setCouponError] = useState("");
+
   const [activeBanner, setActiveBanner] = useState(0);
 
   // Banner carousel cycle
   useEffect(() => {
-    const timer = setInterval(() => {
-      setActiveBanner(prev => (prev + 1) % banners.length);
-    }, 4500);
-    return () => clearInterval(timer);
-  }, [banners.length]);
+    if (banners && banners.length > 0) {
+      const timer = setInterval(() => {
+        setActiveBanner(prev => (prev + 1) % banners.length);
+      }, 4500);
+      return () => clearInterval(timer);
+    }
+  }, [banners?.length]);
 
   // Handle checkout completion
   useEffect(() => {
@@ -101,12 +136,46 @@ export default function Storefront() {
       if (data.success && data.orders) {
         setTrackingOrders(data.orders);
         setCart({});
+        setAppliedCoupon(null);
+        setCouponInput("");
         setIsCartOpen(false);
         setShowTracking(true);
         setTrackingStep(1); // Set to "Order Confirmed"
       }
     }
   }, [checkoutFetcher.state, checkoutFetcher.data]);
+
+  const handleApplyCoupon = () => {
+    setCouponError("");
+    const cleanCode = couponInput.trim().toUpperCase();
+    if (!cleanCode) return;
+    
+    const coupon = coupons.find((c: any) => c.code === cleanCode && c.status === 'Active');
+    if (!coupon) {
+      setCouponError("Invalid or expired coupon code");
+      setAppliedCoupon(null);
+      return;
+    }
+    
+    if (cartSubtotal < coupon.minOrderValue) {
+      setCouponError(`Min order value for this coupon is ₹${coupon.minOrderValue}`);
+      setAppliedCoupon(null);
+      return;
+    }
+    
+    setAppliedCoupon(coupon);
+  };
+  
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setCouponError("");
+  };
+
+  const couponDiscount = useMemo(() => {
+    if (!appliedCoupon) return 0;
+    return cartSubtotal * (appliedCoupon.discountPercent / 100);
+  }, [appliedCoupon, cartSubtotal]);
 
   // Order Tracking Simulation
   useEffect(() => {
@@ -139,24 +208,6 @@ export default function Storefront() {
     });
   };
 
-  const cartTotalItems = useMemo(() => {
-    return Object.values(cart).reduce((sum, q) => sum + q, 0);
-  }, [cart]);
-
-  const cartSubtotal = useMemo(() => {
-    return Object.entries(cart).reduce((sum, [id, qty]) => {
-      const p = products.find(prod => prod.id === id);
-      return sum + (p ? p.price * qty : 0);
-    }, 0);
-  }, [cart, products]);
-
-  const cartItemsArray = useMemo(() => {
-    return Object.entries(cart).map(([productId, quantity]) => ({
-      productId,
-      quantity,
-    }));
-  }, [cart]);
-
   // Categories list
   const categories = ["All", "Vegetables", "Fruits", "Dairy", "Bakery", "Groceries"];
 
@@ -171,9 +222,9 @@ export default function Storefront() {
   }, [products, selectedCategory, search]);
 
   const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat("en-US", {
+    return new Intl.NumberFormat("en-IN", {
       style: "currency",
-      currency: "USD",
+      currency: "INR",
     }).format(val);
   };
 
@@ -188,7 +239,7 @@ export default function Storefront() {
               <div className="w-9 h-9 bg-orange-500 text-white rounded-xl flex items-center justify-center font-black text-lg shadow-md group-hover:scale-105 transition-transform">
                 G
               </div>
-              <span className="text-xl font-extrabold tracking-tight text-orange-500">grocy</span>
+              <span className="text-xl font-extrabold tracking-tight text-orange-500">grozy</span>
               <span className="hidden sm:inline-block text-[9px] px-1.5 py-0.5 bg-orange-100 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 font-bold rounded-md">
                 10 MINS
               </span>
@@ -315,7 +366,7 @@ export default function Storefront() {
                 </div>
                 <div className="flex-1">
                   <h4 className="text-sm font-bold text-slate-800 dark:text-white leading-tight">Order Confirmed</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">Grocy merchants have received your checkout ticket.</p>
+                  <p className="text-xs text-slate-400 mt-0.5">Grozy merchants have received your checkout ticket.</p>
                 </div>
               </div>
 
@@ -462,13 +513,15 @@ export default function Storefront() {
                         key={p.id}
                         className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800/60 p-4 rounded-2xl shadow-sm hover:shadow-md hover:border-slate-200 dark:hover:border-slate-700/80 transition-all duration-300 flex flex-col justify-between relative group"
                       >
-                        {/* Shimmer loading placeholder on image */}
-                        <div className="w-full h-28 bg-slate-50 dark:bg-slate-950 rounded-xl relative overflow-hidden flex items-center justify-center text-slate-400">
-                          {/* category themed icons */}
-                          <span className="text-4xl filter saturate-75 transform group-hover:scale-110 transition-transform">
-                            {p.category === "Vegetables" ? "🍅" : p.category === "Fruits" ? "🍌" : p.category === "Dairy" ? "🥛" : p.category === "Bakery" ? "🍞" : "📦"}
-                          </span>
-                          <span className="absolute bottom-2 left-2 text-[8px] font-bold text-slate-400/80 uppercase tracking-widest bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded-md">
+                        {/* Product image */}
+                        <div className="w-full h-28 bg-slate-50 dark:bg-slate-950 rounded-xl relative overflow-hidden flex items-center justify-center">
+                          <img 
+                            src={p.image || getCategoryImage(p.category)} 
+                            alt={p.name}
+                            className="w-full h-full object-cover rounded-xl transform group-hover:scale-110 transition-transform duration-500"
+                            loading="lazy"
+                          />
+                          <span className="absolute bottom-2 left-2 text-[8px] font-bold text-white uppercase tracking-widest bg-black/40 backdrop-blur-sm px-1.5 py-0.5 rounded-md">
                             {p.category}
                           </span>
                         </div>
@@ -487,7 +540,7 @@ export default function Storefront() {
                         {/* Price & Add Selector */}
                         <div className="mt-4 flex items-center justify-between gap-2">
                           <span className="text-sm font-black text-slate-800 dark:text-white">
-                            ${p.price.toFixed(2)}
+                            ₹{p.price.toFixed(2)}
                           </span>
 
                           {quantity > 0 ? (
@@ -576,13 +629,18 @@ export default function Storefront() {
                     return (
                       <div
                         key={productId}
-                        className="flex items-center justify-between gap-4 p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/50 rounded-2xl"
+                        className="flex items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/50 rounded-2xl"
                       >
+                        <img 
+                          src={p.image || getCategoryImage(p.category)} 
+                          alt={p.name} 
+                          className="w-11 h-11 rounded-xl object-cover border border-slate-100 dark:border-slate-800 shrink-0"
+                        />
                         <div className="flex-1 min-w-0">
                           <h4 className="text-xs font-bold text-slate-800 dark:text-white truncate">
                             {p.name}
                           </h4>
-                          <span className="text-[10px] text-slate-400 block mt-0.5">${p.price.toFixed(2)} / unit</span>
+                          <span className="text-[10px] text-slate-400 block mt-0.5">₹{p.price.toFixed(2)} / unit</span>
                         </div>
 
                         {/* quantity */}
@@ -611,6 +669,51 @@ export default function Storefront() {
                     );
                   })}
 
+                  {/* Coupon Application Box */}
+                  <div className="border-t border-slate-100 dark:border-slate-800/80 pt-4 flex flex-col gap-2 mt-2">
+                    <span className="font-bold text-slate-800 dark:text-white block uppercase tracking-wider text-[9px]">
+                      Promo Coupons
+                    </span>
+                    {appliedCoupon ? (
+                      <div className="flex items-center justify-between p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40 rounded-xl">
+                        <div>
+                          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">
+                            Coupon {appliedCoupon.code} Applied!
+                          </span>
+                          <span className="block text-[10px] text-emerald-500 mt-0.5">
+                            {appliedCoupon.discountPercent}% Discount applied to subtotal.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleRemoveCoupon}
+                          className="text-[10px] font-bold text-red-500 hover:text-red-650 bg-transparent border-0 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2 items-end">
+                        <Input
+                          placeholder="Enter Promo Code"
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value)}
+                          error={couponError}
+                          className="py-2 text-xs"
+                        />
+                        <Button
+                          type="button"
+                          onClick={handleApplyCoupon}
+                          variant="secondary"
+                          size="sm"
+                          className="h-10 text-xs shrink-0"
+                        >
+                          Apply
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Bill Details */}
                   <div className="border-t border-slate-100 dark:border-slate-800/80 pt-4 flex flex-col gap-2.5 text-xs text-slate-500">
                     <span className="font-bold text-slate-800 dark:text-white block uppercase tracking-wider text-[9px] mb-1">
@@ -620,17 +723,23 @@ export default function Storefront() {
                       <span>Item Subtotal</span>
                       <span className="font-semibold text-slate-700 dark:text-slate-300">{formatCurrency(cartSubtotal)}</span>
                     </div>
+                    {couponDiscount > 0 && (
+                      <div className="flex justify-between text-emerald-600 dark:text-emerald-405 font-bold">
+                        <span>Coupon Savings ({appliedCoupon?.code})</span>
+                        <span>-{formatCurrency(couponDiscount)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span>Delivery Partner Fee</span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">$1.49</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">₹29</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Platform Handling Charge</span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">$0.25</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">₹5</span>
                     </div>
                     <div className="flex justify-between text-sm font-extrabold text-slate-800 dark:text-white border-t border-dashed border-slate-200 dark:border-slate-800 pt-2.5 mt-1">
                       <span>Total Amount Payable</span>
-                      <span>{formatCurrency(cartSubtotal + 1.49 + 0.25)}</span>
+                      <span>{formatCurrency(cartSubtotal - couponDiscount + 29 + 5)}</span>
                     </div>
                   </div>
 
@@ -665,6 +774,7 @@ export default function Storefront() {
                     <input type="hidden" name="name" value={custName} />
                     <input type="hidden" name="email" value={custEmail} />
                     <input type="hidden" name="cart" value={JSON.stringify(cartItemsArray)} />
+                    {appliedCoupon && <input type="hidden" name="couponCode" value={appliedCoupon.code} />}
                     
                     <Button
                       type="submit"
